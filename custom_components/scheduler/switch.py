@@ -330,7 +330,7 @@ class ScheduleEntity(ToggleEntity):
             "name": "Scheduler",
             "model": "Scheduler",
             "sw_version": const.VERSION,
-            "manufacturer": "@nielsfaber",
+            "manufacturer": "@Nicknag (Fork)",
         }
 
     @property

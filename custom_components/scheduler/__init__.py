@@ -56,7 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         name="Scheduler",
         model="Scheduler",
         sw_version=const.VERSION,
-        manufacturer="@nielsfaber",
+        manufacturer="@Nicknag (Fork)",
     )
 
     hass.data.setdefault(const.DOMAIN, {})
