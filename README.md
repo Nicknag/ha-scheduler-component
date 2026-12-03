@@ -1,4 +1,11 @@
-# scheduler-component
+# scheduler-component (Fork)
+
+> Fork of [nielsfaber/scheduler-component](https://github.com/nielsfaber/scheduler-component) (Apache-2.0), all credit for the original goes to Niels Faber.
+> Use together with [Nicknag/ha-scheduler-card](https://github.com/Nicknag/ha-scheduler-card). Changes in this fork:
+> - Renaming a schedule keeps its entity (fixes upstream #556); the entity ID is only changed on request (`update_entity_id`).
+> - Changing a schedule's entity ID in the HA UI no longer breaks updates.
+> - Timeslots/events whose order changes over the year because of sunrise/sunset are skipped on the affected days (attribute `skipped_timeslots`).
+
 [![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
 ## Introduction
 This is a custom component for Home Assistant, that is used for controlling your existing devices based on time.
