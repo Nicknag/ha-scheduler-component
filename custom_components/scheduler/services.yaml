@@ -149,6 +149,13 @@ edit:
       example: "My schedule"
       selector:
         text:
+    update_entity_id:
+      name: Update entity ID
+      description: When the name changes, also change the entity ID to match the new name (default false, the entity ID is kept)
+      required: false
+      default: false
+      selector:
+        boolean:
 
 copy:
   name: Copy

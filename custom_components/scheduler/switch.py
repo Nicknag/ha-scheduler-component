@@ -133,18 +133,7 @@ class ScheduleEntity(ToggleEntity):
         self._current_slot = None
         self._init = True
         self._tags = []
-
-        self._listeners = [
-            async_dispatcher_connect(
-                self.hass, const.EVENT_ITEM_UPDATED, self.async_item_updated
-            ),
-            async_dispatcher_connect(
-                self.hass, const.EVENT_TIMER_UPDATED, self.async_timer_updated
-            ),
-            async_dispatcher_connect(
-                self.hass, const.EVENT_TIMER_FINISHED, self.async_timer_finished
-            ),
-        ]
+        self._listeners = []
 
     @callback
     async def async_item_updated(self, id: str):
@@ -466,6 +455,20 @@ class ScheduleEntity(ToggleEntity):
 
     async def async_added_to_hass(self):
         """Connect to dispatcher listening for entity data notifications."""
+        # fork: subscribe here instead of in __init__. When the entity ID is changed in the entity
+        # registry, HA removes the entity and adds the same object again; the listeners are
+        # dropped in async_will_remove_from_hass, so they have to be set up again on every add.
+        self._listeners = [
+            async_dispatcher_connect(
+                self.hass, const.EVENT_ITEM_UPDATED, self.async_item_updated
+            ),
+            async_dispatcher_connect(
+                self.hass, const.EVENT_TIMER_UPDATED, self.async_timer_updated
+            ),
+            async_dispatcher_connect(
+                self.hass, const.EVENT_TIMER_FINISHED, self.async_timer_finished
+            ),
+        ]
         store = await async_get_registry(self.hass)
         self.schedule = store.async_get_schedule(self.schedule_id)
         self._tags = self.coordinator.async_get_tags_for_schedule(self.schedule_id)

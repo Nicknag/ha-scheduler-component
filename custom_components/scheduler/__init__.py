@@ -21,6 +21,7 @@ from homeassistant.helpers.entity_registry import (
     async_get as get_entity_registry,
 )
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import slugify
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
 )
@@ -320,6 +321,7 @@ class SchedulerCoordinator(DataUpdateCoordinator):
         if schedule_id not in self.hass.data[const.DOMAIN]["schedules"]:
             return
         item = self.async_get_schedule(schedule_id)
+        update_entity_id = data.pop(const.ATTR_UPDATE_ENTITY_ID, False)
 
         if ATTR_NAME in data and item[ATTR_NAME] != data[ATTR_NAME]:
             data[ATTR_NAME] = data[ATTR_NAME].strip()
@@ -337,13 +339,44 @@ class SchedulerCoordinator(DataUpdateCoordinator):
         if tags_updated:
             self.async_assign_tags_to_schedule(schedule_id, tags)
         entity = self.hass.data[const.DOMAIN]["schedules"][schedule_id]
-        if ATTR_NAME in data:
-            # if the name has been changed, the entity ID must change hence the entity should be destroyed
-            entity_registry = get_entity_registry(self.hass)
-            entity_registry.async_remove(entity.entity_id)
-            async_dispatcher_send(self.hass, const.EVENT_ITEM_CREATED, entry)
-        else:
-            async_dispatcher_send(self.hass, const.EVENT_ITEM_UPDATED, schedule_id)
+        # fork (nielsfaber/scheduler-component#556): never destroy the entity on rename. Upstream removed
+        # it from the registry and created a new one, which left a stale entry in hass.data (the new
+        # entity was never created) and, on current HA versions, got the old entity ID back anyway
+        # because the registry restores deleted entities with the same unique ID.
+        # A rename keeps the entity ID unless the caller asks for a new one; that is done in place
+        # through the entity registry, the same way as renaming the entity ID in the HA UI.
+        async_dispatcher_send(self.hass, const.EVENT_ITEM_UPDATED, schedule_id)
+        if ATTR_NAME in data and update_entity_id:
+            self.async_update_entity_id(schedule_id, entity, entry.name)
+
+    @callback
+    def async_update_entity_id(self, schedule_id: str, entity, name):
+        """fork: change the entity ID of a schedule to match its (new) name"""
+        object_id = "schedule_{}".format(
+            slugify(name) if name and len(slugify(name)) else schedule_id
+        )
+        entity_registry = get_entity_registry(self.hass)
+        if entity_registry.async_get(entity.entity_id) is None:
+            return
+        get_available = getattr(
+            entity_registry,
+            "async_get_available_entity_id",
+            entity_registry.async_generate_entity_id,
+        )
+        new_entity_id = get_available(
+            PLATFORM, object_id, current_entity_id=entity.entity_id
+        )
+        if new_entity_id == entity.entity_id:
+            return
+        _LOGGER.debug(
+            "Renaming entity of schedule %s: %s -> %s",
+            schedule_id,
+            entity.entity_id,
+            new_entity_id,
+        )
+        entity_registry.async_update_entity(
+            entity.entity_id, new_entity_id=new_entity_id
+        )
 
     @callback
     def async_delete_schedule(self, schedule_id: str):

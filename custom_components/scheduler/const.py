@@ -15,7 +15,7 @@ from homeassistant.const import (
     ATTR_NAME,
 )
 
-VERSION = "3.3.9"
+VERSION = "3.3.9-fork.1"
 
 DOMAIN = "scheduler"
 
@@ -67,6 +67,7 @@ ATTR_TIMESLOTS = "timeslots"
 ATTR_WEEKDAYS = "weekdays"
 ATTR_ENABLED = "enabled"
 ATTR_SCHEDULE_ID = "schedule_id"
+ATTR_UPDATE_ENTITY_ID = "update_entity_id"
 ATTR_ACTIONS = "actions"
 ATTR_VALUE = "value"
 ATTR_TAGS = "tags"
@@ -220,5 +221,7 @@ EDIT_SCHEDULE_SCHEMA = vol.Schema(
         ),
         vol.Optional(ATTR_NAME): vol.Any(cv.string, None),
         vol.Optional(ATTR_TAGS): vol.All(cv.ensure_list, vol.Unique(), [cv.string]),
+        # fork: when the name changes, also rename the entity ID (default: keep it)
+        vol.Optional(ATTR_UPDATE_ENTITY_ID, default=False): cv.boolean,
     }
 )
