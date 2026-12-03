@@ -171,11 +171,10 @@ class ScheduleEntity(ToggleEntity):
             return
 
         self._next_entries = self._timer_handler.slot_queue
-        self._timestamps = list(
-            map(
-                lambda x: datetime.datetime.isoformat(x), self._timer_handler.timestamps
-            )
-        )
+        self._timestamps = [
+            datetime.datetime.isoformat(x) if x is not None else None
+            for x in self._timer_handler.timestamps
+        ]
         if self._current_slot is not None and self._timer_handler.current_slot is None:
             # we are leaving a timeslot, stop execution of actions
             if (
@@ -278,6 +277,17 @@ class ScheduleEntity(ToggleEntity):
         if self._state not in [STATE_OFF, const.STATE_COMPLETED]:
 
             self._current_slot = self._timer_handler.current_slot
+            if (
+                self._current_slot is not None
+                and self._current_slot in self._timer_handler.compute_skipped_slots()
+            ):
+                # fork: the order of this timeslot changed since the timer was set, don't execute
+                _LOGGER.debug(
+                    "Schedule {} reached skipped timeslot {}, actions are not executed".format(
+                        self.schedule_id, self._current_slot
+                    )
+                )
+                self._current_slot = None
             if self._current_slot is not None:
                 _LOGGER.debug(
                     "Schedule {} is triggered, proceed with actions".format(
@@ -416,6 +426,10 @@ class ScheduleEntity(ToggleEntity):
             "next_trigger": self._timestamps[self._next_entries[0]]
             if len(self._next_entries)
             else None,
+            # fork: timeslots that are skipped today because their order changes over the year
+            "skipped_timeslots": sorted(self._timer_handler.skipped_slots)
+            if getattr(self, "_timer_handler", None)
+            else [],
             "tags": self.tags,
         }
 
