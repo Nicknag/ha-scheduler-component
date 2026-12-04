@@ -182,11 +182,10 @@ class ScheduleEntity(ToggleEntity):
             return
 
         self._next_entries = self._timer_handler.slot_queue
-        self._timestamps = list(
-            map(
-                lambda x: datetime.datetime.isoformat(x), self._timer_handler.timestamps
-            )
-        )
+        self._timestamps = [
+            datetime.datetime.isoformat(x) if x is not None else None
+            for x in self._timer_handler.timestamps
+        ]
         if self._current_slot is not None and self._timer_handler.current_slot is None:
             # we are leaving a timeslot, stop execution of actions
             if (

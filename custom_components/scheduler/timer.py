@@ -440,7 +440,8 @@ class TimerHandler:
         for i in range(len(timestamps)):
             if timestamps[i] is None:
                 slot_order.remove(i)
-        timestamps = [e for e in timestamps if e is not None]
+        # keep the list aligned with the timeslot indices (None = cannot be computed): it is
+        # looked up by timeslot index here, in the next_trigger attribute and in the card
 
         self.slot_queue = slot_order
         self.timestamps = timestamps
