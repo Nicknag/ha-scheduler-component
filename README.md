@@ -9,7 +9,6 @@
 > - Time slots / events whose order changes over the year because of sunrise/sunset are skipped on the affected days
 >   (attribute `skipped_timeslots`).
 > - "Stop after completion" triggers after the last slot that actually ran that day, also for gapless time schemes.
-> - Device manufacturer shown as "@Nicknag (Fork)".
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
 ## Introduction
