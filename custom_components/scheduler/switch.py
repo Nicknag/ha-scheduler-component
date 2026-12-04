@@ -186,9 +186,16 @@ class ScheduleEntity(ToggleEntity):
             else:
                 await self._action_handler.async_empty_queue()
 
-            if self._current_slot == (
-                len(self.schedule[const.ATTR_TIMESLOTS]) - 1
-            ) and (
+            # fork: the last timeslot that is executed today. Timeslots skipped because their
+            # order changes over the year don't count, otherwise "stop"/"delete" after the last
+            # timeslot never happened on days where the last timeslot is skipped.
+            executed_slots = [
+                i
+                for i in range(len(self.schedule[const.ATTR_TIMESLOTS]))
+                if i not in self._timer_handler.skipped_slots
+            ]
+            last_slot = executed_slots[-1] if executed_slots else None
+            if self._current_slot == last_slot and (
                 not self.schedule[const.ATTR_END_DATE]
                 or not date_in_future(self.schedule[const.ATTR_END_DATE])
             ):

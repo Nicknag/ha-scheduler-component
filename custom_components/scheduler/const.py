@@ -15,7 +15,7 @@ from homeassistant.const import (
     ATTR_NAME,
 )
 
-VERSION = "3.3.9-fork.3"
+VERSION = "3.3.9-fork.4"
 
 DOMAIN = "scheduler"
 
