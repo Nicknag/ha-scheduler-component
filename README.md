@@ -4,7 +4,12 @@
 > Use together with [Nicknag/ha-scheduler-card](https://github.com/Nicknag/ha-scheduler-card). Changes in this fork:
 > - Renaming a schedule keeps its entity (fixes upstream #556); the entity ID is only changed on request (`update_entity_id`).
 > - Changing a schedule's entity ID in the HA UI no longer breaks updates.
-> - Timeslots/events whose order changes over the year because of sunrise/sunset are skipped on the affected days (attribute `skipped_timeslots`).
+> - Events / time slots on the next day (`day_offset`, `stop_day_offset`): a schedule runs as one sequence from its
+>   first event, weekdays and dates apply to the day the sequence starts.
+> - Time slots / events whose order changes over the year because of sunrise/sunset are skipped on the affected days
+>   (attribute `skipped_timeslots`).
+> - "Stop after completion" triggers after the last slot that actually ran that day, also for gapless time schemes.
+> - Device manufacturer shown as "@Nicknag (Fork)".
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
 ## Introduction
