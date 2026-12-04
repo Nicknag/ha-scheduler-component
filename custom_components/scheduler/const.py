@@ -15,7 +15,7 @@ from homeassistant.const import (
     ATTR_NAME,
 )
 
-VERSION = "3.3.9-fork.4"
+VERSION = "3.3.9-fork.5"
 
 DOMAIN = "scheduler"
 
@@ -63,6 +63,8 @@ DatePattern = re.compile(r"^[0-9]+\-[0-9]+\-[0-9]+$")
 
 ATTR_START = "start"
 ATTR_STOP = "stop"
+# fork: day offset of a timeslot (event) relative to the day the schedule starts on (0 or 1)
+ATTR_DAY_OFFSET = "day_offset"
 ATTR_TIMESLOTS = "timeslots"
 ATTR_WEEKDAYS = "weekdays"
 ATTR_ENABLED = "enabled"
@@ -140,6 +142,7 @@ TIMESLOT_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_START): validate_time,
         vol.Optional(ATTR_STOP): validate_time,
+        vol.Optional(ATTR_DAY_OFFSET): vol.All(vol.Coerce(int), vol.Range(min=0, max=1)),
         vol.Optional(CONF_CONDITIONS): vol.All(
             cv.ensure_list, vol.Length(min=1), [CONDITION_SCHEMA]
         ),

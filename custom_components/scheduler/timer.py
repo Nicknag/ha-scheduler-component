@@ -122,7 +122,7 @@ class TimerHandler:
         self._start_date = data[const.ATTR_START_DATE]
         self._end_date = data[const.ATTR_END_DATE]
         self._timeslots = [
-            dict((k, slot[k]) for k in [const.ATTR_START, const.ATTR_STOP] if k in slot)
+            dict((k, slot[k]) for k in [const.ATTR_START, const.ATTR_STOP, const.ATTR_DAY_OFFSET] if k in slot)
             for slot in data[const.ATTR_TIMESLOTS]
         ]
         self.compute_order_reference()
@@ -146,25 +146,28 @@ class TimerHandler:
                 continue
             start = slot[const.ATTR_START]
             if has_sun(start) or has_sun(stop):
-                items.append(([idx], start, stop))
+                items.append(([idx], start, stop, 0, 0))
         events = [i for i, s in enumerate(self._timeslots) if s.get(const.ATTR_STOP) is None]
         for n, a in enumerate(events):
             for b in events[n + 1:]:
                 start_a = self._timeslots[a][const.ATTR_START]
                 start_b = self._timeslots[b][const.ATTR_START]
-                if has_sun(start_a) or has_sun(start_b):
-                    items.append(([a, b], start_a, start_b))
+                # fork: day offsets (events on the next day) count as 24 hours later
+                offset_a = self._timeslots[a].get(const.ATTR_DAY_OFFSET) or 0
+                offset_b = self._timeslots[b].get(const.ATTR_DAY_OFFSET) or 0
+                if offset_a == offset_b and (has_sun(start_a) or has_sun(start_b)):
+                    items.append(([a, b], start_a, start_b, offset_a, offset_b))
         return items
 
     @staticmethod
-    def _is_reversed(first: str, second: str, sunrise, sunset):
+    def _is_reversed(first: str, second: str, sunrise, sunset, offset_first=0, offset_second=0):
         """True if `first` is not before `second` on a day with these sun times (None if unknown).
-        A stop time of 00:00:00 means the end of the day."""
+        A stop time of 00:00:00 means the end of the day. Day offsets add 24 hours."""
         a = sun_minutes(first, sunrise, sunset)
         b = 24 * 60 if second == "00:00:00" else sun_minutes(second, sunrise, sunset)
         if a is None or b is None:
             return None
-        return a >= b
+        return a + offset_first * 24 * 60 >= b + offset_second * 24 * 60
 
     def compute_order_reference(self):
         """fork: decide for every pair which order is intended: the order it has on most days of the
@@ -187,8 +190,8 @@ class TimerHandler:
                 rising = setting = None
             to_min = lambda ts: (lambda t: t.hour * 60 + t.minute)(dt_util.as_local(ts)) if ts else None
             days.append((to_min(rising), to_min(setting)))
-        for slots, first, second in items:
-            results = [self._is_reversed(first, second, r, s) for (r, s) in days]
+        for slots, first, second, off_first, off_second in items:
+            results = [self._is_reversed(first, second, r, s, off_first, off_second) for (r, s) in days]
             results = [x for x in results if x is not None]
             if not results:
                 continue
@@ -196,7 +199,7 @@ class TimerHandler:
             if n_reversed == 0 or n_reversed == len(results):
                 continue  # order never changes
             intended_reversed = n_reversed > len(results) / 2
-            self._order_checks.append((slots, first, second, intended_reversed))
+            self._order_checks.append((slots, first, second, intended_reversed, off_first, off_second))
             _LOGGER.debug(
                 "Schedule %s: order of %s / %s changes over the year, timeslot(s) %s are skipped on %d days",
                 self.id, first, second, slots,
@@ -221,8 +224,8 @@ class TimerHandler:
 
         sunrise = to_min(ATTR_NEXT_RISING)
         sunset = to_min(ATTR_NEXT_SETTING)
-        for slots, first, second, intended_reversed in self._order_checks:
-            reversed_now = self._is_reversed(first, second, sunrise, sunset)
+        for slots, first, second, intended_reversed, off_first, off_second in self._order_checks:
+            reversed_now = self._is_reversed(first, second, sunrise, sunset, off_first, off_second)
             if reversed_now is not None and reversed_now != intended_reversed:
                 skipped.update(slots)
         return skipped
@@ -442,8 +445,11 @@ class TimerHandler:
         now: datetime.datetime = None,
         iteration: int = 0,
         reverse_direction: bool = False,
+        day_offset: int = 0,
     ) -> datetime.datetime:
-        """calculate the next occurence of a time string"""
+        """calculate the next occurence of a time string
+        fork: with day_offset, weekdays and start/end date apply to the day the schedule
+        started on, i.e. `day_offset` days before the timestamp"""
         if time_str is None:
             return None
         if now is None:
@@ -500,22 +506,23 @@ class TimerHandler:
             )
 
         time_delta = datetime.timedelta(seconds=1)
+        ref = ts - datetime.timedelta(days=day_offset)  # fork: day the schedule started on
 
-        if self.day_in_weekdays(ts) and (
+        if self.day_in_weekdays(ref) and (
             (ts - now).total_seconds() > 0 or iteration > 0
         ):
 
-            if self._start_date and days_until_date(self._start_date, ts) > 0:
+            if self._start_date and days_until_date(self._start_date, ref) > 0:
                 # start date is in the future, jump to start date
-                end_of_day = ts.replace(hour=0, minute=0, second=0, microsecond=0) + datetime.timedelta(days=1)
+                end_of_day = ref.replace(hour=0, minute=0, second=0, microsecond=0) + datetime.timedelta(days=1)
                 days_delta = days_until_date(self._start_date, end_of_day)
                 if days_delta:
                     time_delta = datetime.timedelta(days=days_delta)
 
-            elif self._end_date and days_until_date(self._end_date, ts) < 0:
+            elif self._end_date and days_until_date(self._end_date, ref) < 0:
                 # end date is in the past, jump to end date
                 time_delta = datetime.timedelta(
-                    days=days_until_date(self._end_date, ts)
+                    days=days_until_date(self._end_date, ref)
                 )
                 reverse_direction = True
 
@@ -535,7 +542,7 @@ class TimerHandler:
             )
             return None
         return self.calculate_timestamp(
-            time_str, next_day, iteration + 1, reverse_direction
+            time_str, next_day, iteration + 1, reverse_direction, day_offset
         )
 
     def next_timeslot(self):
@@ -543,7 +550,9 @@ class TimerHandler:
         now = dt_util.as_local(dt_util.utcnow())
         # calculate next start of all timeslots
         timestamps = [
-            self.calculate_timestamp(slot[const.ATTR_START], now)
+            self.calculate_timestamp(
+                slot[const.ATTR_START], now, day_offset=slot.get(const.ATTR_DAY_OFFSET) or 0
+            )
             if idx not in self.skipped_slots
             else None
             for idx, slot in enumerate(self._timeslots)
@@ -599,13 +608,14 @@ class TimerHandler:
                     )
                 )
             else:
-                ts = self.calculate_timestamp(slot[const.ATTR_START], now)
+                offset = slot.get(const.ATTR_DAY_OFFSET) or 0
+                ts = self.calculate_timestamp(slot[const.ATTR_START], now, day_offset=offset)
                 if ts is None:
                     timestamps.append(None)
                 else:
                     ts = ts + datetime.timedelta(minutes=1)
                     timestamps.append(
-                        self.calculate_timestamp(ts.strftime("%H:%M:%S"), now)
+                        self.calculate_timestamp(ts.strftime("%H:%M:%S"), now, day_offset=offset)
                     )
 
         # calculate timeslot that will end soonest
@@ -627,6 +637,7 @@ class TimerHandler:
             start = self.calculate_timestamp(
                 self._timeslots[next_slot_end][const.ATTR_START],
                 stop - datetime.timedelta(days=1),
+                day_offset=self._timeslots[next_slot_end].get(const.ATTR_DAY_OFFSET) or 0,
             )
 
             if start is not None:

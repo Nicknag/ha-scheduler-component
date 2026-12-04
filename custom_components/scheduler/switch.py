@@ -412,6 +412,9 @@ class ScheduleEntity(ToggleEntity):
                         timeslot[const.ATTR_START], timeslot[const.ATTR_STOP]
                     )
                 )
+            elif timeslot.get(const.ATTR_DAY_OFFSET):
+                # fork: event on the day after the schedule starts
+                timeslots.append("{} (+{}d)".format(timeslot[const.ATTR_START], timeslot[const.ATTR_DAY_OFFSET]))
             else:
                 timeslots.append(timeslot[const.ATTR_START])
         return timeslots
