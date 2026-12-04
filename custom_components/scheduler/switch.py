@@ -186,38 +186,10 @@ class ScheduleEntity(ToggleEntity):
             else:
                 await self._action_handler.async_empty_queue()
 
-            # fork: the last timeslot that is executed today. Timeslots skipped because their
-            # order changes over the year don't count, otherwise "stop"/"delete" after the last
-            # timeslot never happened on days where the last timeslot is skipped.
-            executed_slots = [
-                i
-                for i in range(len(self.schedule[const.ATTR_TIMESLOTS]))
-                if i not in self._timer_handler.skipped_slots
-            ]
-            last_slot = executed_slots[-1] if executed_slots else None
-            if self._current_slot == last_slot and (
-                not self.schedule[const.ATTR_END_DATE]
-                or not date_in_future(self.schedule[const.ATTR_END_DATE])
-            ):
+            if self._is_sequence_end(self._current_slot):
                 # last timeslot has ended
                 # in case period is assigned, the end date must have been reached as well
-
-                if self.schedule[const.ATTR_REPEAT_TYPE] == const.REPEAT_TYPE_PAUSE:
-                    _LOGGER.debug(
-                        "Scheduler {} has finished the last timeslot, turning off".format(
-                            self.schedule_id
-                        )
-                    )
-                    await self.async_turn_off()
-                    self._state = const.STATE_COMPLETED
-
-                elif self.schedule[const.ATTR_REPEAT_TYPE] == const.REPEAT_TYPE_SINGLE:
-                    _LOGGER.debug(
-                        "Scheduler {} has finished the last timeslot, removing".format(
-                            self.schedule_id
-                        )
-                    )
-                    self.coordinator.async_delete_schedule(self.schedule_id)
+                await self._async_sequence_completed()
 
         self._current_slot = self._timer_handler.current_slot
 
@@ -276,9 +248,62 @@ class ScheduleEntity(ToggleEntity):
         self.hass.bus.async_fire(const.EVENT)
 
     @callback
+    def _is_sequence_end(self, slot) -> bool:
+        """fork: whether `slot` is the last timeslot that is executed today (timeslots skipped
+        because their order changes over the year don't count) and the end date is reached"""
+        executed_slots = [
+            i
+            for i in range(len(self.schedule[const.ATTR_TIMESLOTS]))
+            if i not in self._timer_handler.skipped_slots
+        ]
+        last_slot = executed_slots[-1] if executed_slots else None
+        return slot is not None and slot == last_slot and (
+            not self.schedule[const.ATTR_END_DATE]
+            or not date_in_future(self.schedule[const.ATTR_END_DATE])
+        )
+
+    async def _async_sequence_completed(self):
+        """the last timeslot has ended: stop or remove the schedule (repeat type pause/single)"""
+        if self.schedule[const.ATTR_REPEAT_TYPE] == const.REPEAT_TYPE_PAUSE:
+            _LOGGER.debug(
+                "Scheduler {} has finished the last timeslot, turning off".format(
+                    self.schedule_id
+                )
+            )
+            await self.async_turn_off()
+            self._state = const.STATE_COMPLETED
+
+        elif self.schedule[const.ATTR_REPEAT_TYPE] == const.REPEAT_TYPE_SINGLE:
+            _LOGGER.debug(
+                "Scheduler {} has finished the last timeslot, removing".format(
+                    self.schedule_id
+                )
+            )
+            self.coordinator.async_delete_schedule(self.schedule_id)
+
     async def async_timer_finished(self, id: str):
         """fire actions when timer is finished"""
         if id != self.schedule_id:
+            return
+
+        if (
+            self._state not in [STATE_OFF, const.STATE_COMPLETED]
+            and self.schedule[const.ATTR_REPEAT_TYPE]
+            in [const.REPEAT_TYPE_PAUSE, const.REPEAT_TYPE_SINGLE]
+            and self._current_slot is not None
+            and self._timer_handler.current_slot is not None
+            and self._timer_handler.current_slot != self._current_slot
+            and self._is_sequence_end(self._current_slot)
+        ):
+            # fork: the last timeslot is directly followed by another one (no gap in between, e.g.
+            # a scheme covering the whole day). Upstream only noticed the end of the last
+            # timeslot when a gap followed, so such schedules never stopped. The next timeslot
+            # belongs to the next run and is not executed.
+            await self._action_handler.async_empty_queue()
+            self._current_slot = None
+            await self._async_sequence_completed()
+            self.async_write_ha_state()
+            self.hass.bus.async_fire(const.EVENT)
             return
 
         if self._state not in [STATE_OFF, const.STATE_COMPLETED]:
@@ -407,9 +432,14 @@ class ScheduleEntity(ToggleEntity):
             return
         for timeslot in self.schedule[const.ATTR_TIMESLOTS]:
             if timeslot[const.ATTR_STOP]:
+                # fork: mark times on the day after the schedule starts
+                day = lambda key: " (+1d)" if timeslot.get(key) else ""
                 timeslots.append(
-                    "{} - {}".format(
-                        timeslot[const.ATTR_START], timeslot[const.ATTR_STOP]
+                    "{}{} - {}{}".format(
+                        timeslot[const.ATTR_START],
+                        day(const.ATTR_DAY_OFFSET),
+                        timeslot[const.ATTR_STOP],
+                        day(const.ATTR_STOP_DAY_OFFSET),
                     )
                 )
             elif timeslot.get(const.ATTR_DAY_OFFSET):

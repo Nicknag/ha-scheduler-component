@@ -122,7 +122,11 @@ class TimerHandler:
         self._start_date = data[const.ATTR_START_DATE]
         self._end_date = data[const.ATTR_END_DATE]
         self._timeslots = [
-            dict((k, slot[k]) for k in [const.ATTR_START, const.ATTR_STOP, const.ATTR_DAY_OFFSET] if k in slot)
+            dict(
+                (k, slot[k])
+                for k in [const.ATTR_START, const.ATTR_STOP, const.ATTR_DAY_OFFSET, const.ATTR_STOP_DAY_OFFSET]
+                if k in slot
+            )
             for slot in data[const.ATTR_TIMESLOTS]
         ]
         self.compute_order_reference()
@@ -146,7 +150,10 @@ class TimerHandler:
                 continue
             start = slot[const.ATTR_START]
             if has_sun(start) or has_sun(stop):
-                items.append(([idx], start, stop, 0, 0))
+                stop_offset = slot.get(const.ATTR_STOP_DAY_OFFSET) or 0
+                if stop == "00:00:00" and stop_offset:
+                    stop_offset = 0  # midnight of the next day = end of the start day
+                items.append(([idx], start, stop, slot.get(const.ATTR_DAY_OFFSET) or 0, stop_offset))
         events = [i for i, s in enumerate(self._timeslots) if s.get(const.ATTR_STOP) is None]
         for n, a in enumerate(events):
             for b in events[n + 1:]:
@@ -602,9 +609,14 @@ class TimerHandler:
                 # fork: skipped timeslot
                 timestamps.append(None)
             elif slot[const.ATTR_STOP] is not None:
+                stop_offset = slot.get(const.ATTR_STOP_DAY_OFFSET) or 0
+                stop_str = slot[const.ATTR_STOP]
+                if stop_str == "00:00:00" and stop_offset:
+                    # fork: midnight at the start of the next day = end of the start day
+                    stop_offset = 0
                 timestamps.append(
                     self.calculate_timestamp(
-                        unwrap_end_of_day(slot[const.ATTR_STOP]), now
+                        unwrap_end_of_day(stop_str), now, day_offset=stop_offset
                     )
                 )
             else:

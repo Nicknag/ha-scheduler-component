@@ -65,6 +65,8 @@ ATTR_START = "start"
 ATTR_STOP = "stop"
 # fork: day offset of a timeslot (event) relative to the day the schedule starts on (0 or 1)
 ATTR_DAY_OFFSET = "day_offset"
+# fork: day offset of the stop time of a timeslot (scheme mode window over midnight)
+ATTR_STOP_DAY_OFFSET = "stop_day_offset"
 ATTR_TIMESLOTS = "timeslots"
 ATTR_WEEKDAYS = "weekdays"
 ATTR_ENABLED = "enabled"
@@ -143,6 +145,7 @@ TIMESLOT_SCHEMA = vol.Schema(
         vol.Required(ATTR_START): validate_time,
         vol.Optional(ATTR_STOP): validate_time,
         vol.Optional(ATTR_DAY_OFFSET): vol.All(vol.Coerce(int), vol.Range(min=0, max=1)),
+        vol.Optional(ATTR_STOP_DAY_OFFSET): vol.All(vol.Coerce(int), vol.Range(min=0, max=1)),
         vol.Optional(CONF_CONDITIONS): vol.All(
             cv.ensure_list, vol.Length(min=1), [CONDITION_SCHEMA]
         ),

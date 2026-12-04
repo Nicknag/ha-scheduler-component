@@ -48,6 +48,7 @@ class TimeslotEntry:
     start = attr.ib(type=str, default=None)
     stop = attr.ib(type=str, default=None)
     day_offset = attr.ib(type=int, default=0)  # fork: 1 = on the day after the schedule starts
+    stop_day_offset = attr.ib(type=int, default=0)  # fork: stop time on the day after the schedule starts
     conditions = attr.ib(type=[ConditionEntry], default=[])
     condition_type = attr.ib(type=str, default=None)
     track_conditions = attr.ib(type=bool, default=False)
@@ -244,6 +245,8 @@ class ScheduleStorage:
                 }
                 if slot.day_offset:
                     timeslot[const.ATTR_DAY_OFFSET] = slot.day_offset
+                if slot.stop_day_offset:
+                    timeslot[const.ATTR_STOP_DAY_OFFSET] = slot.stop_day_offset
                 if slot.conditions:
                     for condition in slot.conditions:
                         timeslot[CONF_CONDITIONS].append(attr.asdict(condition))
