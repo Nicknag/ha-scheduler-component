@@ -271,7 +271,8 @@ class ScheduleEntity(ToggleEntity):
                 )
             )
             await self.async_turn_off()
-            self._state = const.STATE_COMPLETED
+            # fork: plain "off" (upstream: "completed"), so the schedule can be switched on again
+            self._state = STATE_OFF
 
         elif self.schedule[const.ATTR_REPEAT_TYPE] == const.REPEAT_TYPE_SINGLE:
             _LOGGER.debug(
