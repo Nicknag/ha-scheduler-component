@@ -333,11 +333,33 @@ class ScheduleEntity(ToggleEntity):
                     self.entity_id,
                 )
 
+        triggered_slot = self._current_slot
+
         @callback
         async def async_trigger_finished(_now):
             """internal timer is finished, reset the schedule"""
             if self._state == AlarmControlPanelState.TRIGGERED:
                 self._state = STATE_ON
+            if (
+                triggered_slot is not None
+                and self._current_slot == triggered_slot
+                and self.schedule[const.ATTR_TIMESLOTS][triggered_slot][const.ATTR_STOP] is None
+                and self._state not in [STATE_OFF, const.STATE_COMPLETED]
+                and self.schedule[const.ATTR_REPEAT_TYPE]
+                in [const.REPEAT_TYPE_PAUSE, const.REPEAT_TYPE_SINGLE]
+                and self._is_sequence_end(triggered_slot)
+            ):
+                # fork: an event (timeslot without stop) is done once its triggered minute is over.
+                # Don't rely on the timer recalculation to notice that: right after sunrise, sun.sun
+                # already reports tomorrow's (later) sunrise, so a "sunrise" event looked like it had
+                # only just started and "stop after completion" never happened.
+                self._current_slot = None
+                await self._async_sequence_completed()
+                if self.schedule_id in self.hass.data[const.DOMAIN]["schedules"]:
+                    await self._timer_handler.async_start_timer()
+                self.async_write_ha_state()
+                self.hass.bus.async_fire(const.EVENT)
+                return
             await self._timer_handler.async_start_timer()
 
         # keep the entity in triggered state for 1 minute, then restart the timer
